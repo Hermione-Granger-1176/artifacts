@@ -30,7 +30,7 @@
     "globals": "17.14.0",
     "knip": "6.47.0",
     "prettier": "3.10.1",
-    "stylelint": "17.16.0",
+    "stylelint": "18.1.0",
     "typescript": "7.0.2"
   }
 }
