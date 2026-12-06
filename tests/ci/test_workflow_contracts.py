@@ -553,6 +553,7 @@ def test_update_publish_job_reuses_verified_site_artifact() -> None:
         "include-hidden-files": True,
     }
     _assert_pages_deploy_retries_once(publish)
+    assert publish["timeout-minutes"] == 35
     assert "verify_deploy.py" in _step_run(publish, "Verify main site deployment")
     assert _step_run(publish, "Run PR preview browser verification").strip() == (
         "make test-browser-live"
