@@ -45,7 +45,7 @@ env:
   PAGES_DEPLOY_TIMEOUT_MS: "600000"
   # Seconds to wait before the one retry of a failed Pages deploy.
   PAGES_DEPLOY_RETRY_DELAY_SECONDS: "120"
-  # Pages artifact name for this run attempt. Each attempt uploads and deploys its own artifact.
+  # Pages artifact name. It contains the run attempt number.
   PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
   PAGES_PUBLISH_DIR: .artifacts/pages-publish
   PREVIEW_ROOT: pr-preview

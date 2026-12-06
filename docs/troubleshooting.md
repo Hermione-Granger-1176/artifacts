@@ -52,13 +52,13 @@ Run `make ci-audit-repo-settings`. Add `repo=<owner/repo>` to audit another repo
 
 ### Deploy fails with "Deployment failed, try again later"
 
-GitHub Pages returned its generic `deployment_failed` status. The payload did not cause it. A payload problem returns "Artifact could not be deployed" instead.
+The deploy step reports this message when GitHub Pages returns the `deployment_failed` status. A payload problem reports "Artifact could not be deployed" instead.
 
-The workflow waits `PAGES_DEPLOY_RETRY_DELAY_SECONDS` seconds and deploys the same artifact once more. If the retry fails too, Pages is still rejecting deployments. Wait, then click **Re-run failed jobs** or start a fresh run. For a main redeploy, run `make ci-dispatch workflow=update.yml ref=main`. For an older commit, add `inputs="redeploy-sha=<sha>"`.
+The workflow waits `PAGES_DEPLOY_RETRY_DELAY_SECONDS` seconds and deploys the same artifact once more. The job fails when the retry fails. Wait, then click **Re-run failed jobs** or start a fresh run. For a main redeploy, run `make ci-dispatch workflow=update.yml ref=main`. For an older commit, add `inputs="redeploy-sha=<sha>"`.
 
 ### Deploy fails with "Multiple artifacts named"
 
-The deploy step found two Pages artifacts with the same name in one run attempt and stopped. Every Pages upload step and deploy step must pass `PAGES_ARTIFACT_NAME`, which contains `github.run_attempt`. Check that a new or changed Pages step passes it.
+The deploy step stops when one run attempt has two Pages artifacts with the same name. Every Pages upload step and deploy step passes `PAGES_ARTIFACT_NAME`, which contains `github.run_attempt`. A Pages step without it uses the default name `github-pages`. Pass `PAGES_ARTIFACT_NAME` to that step.
 
 ### PR preview does not update after a dispatch
 
