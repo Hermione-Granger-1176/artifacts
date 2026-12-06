@@ -43,6 +43,10 @@ env:
   PAGES_BRANCH: gh-pages
   # Matches the Pages backend's ten-minute queue window.
   PAGES_DEPLOY_TIMEOUT_MS: "600000"
+  # Pause before the single automatic retry of a failed Pages deploy.
+  PAGES_DEPLOY_RETRY_DELAY_SECONDS: "120"
+  # One Pages artifact name per run attempt, so a re-run deploys only its own upload.
+  PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
   PAGES_PUBLISH_DIR: .artifacts/pages-publish
   PREVIEW_ROOT: pr-preview
   PREVIEW_COMMENT_HEADER: pr-preview
@@ -648,7 +652,7 @@ jobs:
       - plan
       - verify
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     concurrency:
       group: pages-publish-${{ github.repository }}
       cancel-in-progress: false
@@ -809,14 +813,31 @@ jobs:
         if: steps.setup.outputs.token-available == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: ${{ env.PAGES_PUBLISH_DIR }}
           include-hidden-files: true
 
+      # A failed first attempt does not fail the job. The retry step below
+      # deploys the same artifact once more and fails the job if it fails too.
       - name: Deploy GitHub Pages artifact
         id: pages-deploy
         if: steps.setup.outputs.token-available == 'true'
+        continue-on-error: true
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
+          timeout: ${{ env.PAGES_DEPLOY_TIMEOUT_MS }}
+
+      - name: Wait before retrying GitHub Pages deploy
+        if: steps.pages-deploy.outcome == 'failure'
+        run: sleep "$PAGES_DEPLOY_RETRY_DELAY_SECONDS"
+
+      - name: Retry GitHub Pages deploy
+        id: pages-deploy-retry
+        if: steps.pages-deploy.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
           timeout: ${{ env.PAGES_DEPLOY_TIMEOUT_MS }}
 
       - name: Remove merged PR preview link comment
@@ -1114,7 +1135,7 @@ jobs:
       github.event.action == 'closed' &&
       github.event.pull_request.merged != true
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency:
       group: pages-publish-${{ github.repository }}
       cancel-in-progress: false
@@ -1189,14 +1210,31 @@ jobs:
         if: steps.setup.outputs.token-available == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: ${{ env.PAGES_PUBLISH_DIR }}
           include-hidden-files: true
 
+      # A failed first attempt does not fail the job. The retry step below
+      # deploys the same artifact once more and fails the job if it fails too.
       - name: Deploy GitHub Pages artifact
         id: pages-deploy
         if: steps.setup.outputs.token-available == 'true'
+        continue-on-error: true
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
+          timeout: ${{ env.PAGES_DEPLOY_TIMEOUT_MS }}
+
+      - name: Wait before retrying GitHub Pages deploy
+        if: steps.pages-deploy.outcome == 'failure'
+        run: sleep "$PAGES_DEPLOY_RETRY_DELAY_SECONDS"
+
+      - name: Retry GitHub Pages deploy
+        id: pages-deploy-retry
+        if: steps.pages-deploy.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
           timeout: ${{ env.PAGES_DEPLOY_TIMEOUT_MS }}
 
       - name: Remove PR preview link comment
