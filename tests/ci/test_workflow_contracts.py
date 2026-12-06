@@ -135,6 +135,51 @@ def _step_with(job: dict[str, object], name: str) -> dict[str, object]:
     return inputs
 
 
+def _assert_pages_deploy_retries_once(job: dict[str, object]) -> None:
+    """Check that the job deploys this attempt's Pages artifact and retries a failed deploy once."""
+    deploy_inputs = {
+        "artifact_name": "${{ env.PAGES_ARTIFACT_NAME }}",
+        "timeout": "${{ env.PAGES_DEPLOY_TIMEOUT_MS }}",
+    }
+    first = _step(job, "Deploy GitHub Pages artifact")
+    assert first["id"] == "pages-deploy"
+    assert first["continue-on-error"] is True
+    assert _step_uses(job, "Deploy GitHub Pages artifact").startswith("actions/deploy-pages@")
+    assert _step_with(job, "Deploy GitHub Pages artifact") == deploy_inputs
+
+    failed = "steps.pages-deploy.outcome == 'failure'"
+    wait = _step(job, "Wait before retrying GitHub Pages deploy")
+    assert wait["if"] == failed
+    assert _step_run(job, "Wait before retrying GitHub Pages deploy").strip() == (
+        'sleep "$PAGES_DEPLOY_RETRY_DELAY_SECONDS"'
+    )
+
+    retry = _step(job, "Retry GitHub Pages deploy")
+    assert retry["id"] == "pages-deploy-retry"
+    assert retry["if"] == failed
+    assert "continue-on-error" not in retry
+    assert _step_uses(job, "Retry GitHub Pages deploy") == _step_uses(
+        job, "Deploy GitHub Pages artifact"
+    )
+    assert _step_with(job, "Retry GitHub Pages deploy") == deploy_inputs
+
+    names = [step.get("name") for step in _steps(job)]
+    upload = names.index("Upload GitHub Pages artifact")
+    assert names[upload + 1 : upload + 4] == [
+        "Deploy GitHub Pages artifact",
+        "Wait before retrying GitHub Pages deploy",
+        "Retry GitHub Pages deploy",
+    ]
+
+
+def test_update_pages_artifact_is_named_per_run_attempt() -> None:
+    """The Pages artifact name contains the run attempt, and the retry waits 120 seconds."""
+    env = _load_workflow("update.yml")["env"]
+    assert isinstance(env, dict)
+    assert env["PAGES_ARTIFACT_NAME"] == "github-pages-${{ github.run_attempt }}"
+    assert env["PAGES_DEPLOY_RETRY_DELAY_SECONDS"] == "120"
+
+
 def _github_app_token_steps(value: object) -> list[dict[str, object]]:
     """Find every pinned GitHub App token action in a YAML document."""
     found: list[dict[str, object]] = []
@@ -503,13 +548,12 @@ def test_update_publish_job_reuses_verified_site_artifact() -> None:
         "actions/upload-pages-artifact@"
     )
     assert _step_with(publish, "Upload GitHub Pages artifact") == {
+        "name": "${{ env.PAGES_ARTIFACT_NAME }}",
         "path": "${{ env.PAGES_PUBLISH_DIR }}",
         "include-hidden-files": True,
     }
-    assert _step_uses(publish, "Deploy GitHub Pages artifact").startswith("actions/deploy-pages@")
-    assert _step_with(publish, "Deploy GitHub Pages artifact")["timeout"] == (
-        "${{ env.PAGES_DEPLOY_TIMEOUT_MS }}"
-    )
+    _assert_pages_deploy_retries_once(publish)
+    assert publish["timeout-minutes"] == 35
     assert "verify_deploy.py" in _step_run(publish, "Verify main site deployment")
     assert _step_run(publish, "Run PR preview browser verification").strip() == (
         "make test-browser-live"
@@ -612,7 +656,7 @@ def test_update_thumbnail_persistence_and_cleanup_stay_bounded() -> None:
         "github.event_name == 'pull_request' && github.event.action == 'closed' && "
         "github.event.pull_request.merged != true"
     )
-    assert cleanup["timeout-minutes"] == 15
+    assert cleanup["timeout-minutes"] == 30
     assert cleanup["permissions"] == {
         "actions": "read",
         "contents": "write",
@@ -633,9 +677,10 @@ def test_update_thumbnail_persistence_and_cleanup_stay_bounded() -> None:
     assert _step_uses(cleanup, "Upload GitHub Pages artifact").startswith(
         "actions/upload-pages-artifact@"
     )
-    assert _step_with(cleanup, "Deploy GitHub Pages artifact")["timeout"] == (
-        "${{ env.PAGES_DEPLOY_TIMEOUT_MS }}"
+    assert _step_with(cleanup, "Upload GitHub Pages artifact")["name"] == (
+        "${{ env.PAGES_ARTIFACT_NAME }}"
     )
+    _assert_pages_deploy_retries_once(cleanup)
     assert _step(cleanup, "Remove PR preview link comment")["with"]["delete"] is True
 
 

@@ -24,7 +24,7 @@ A `pull_request` event with `opened`, `reopened`, or `synchronize` starts the ru
 
 A push to `main` starts the run. `workflow_dispatch` and the weekly schedule take the same path with `persist-mode` set to `none`. The weekly schedule always runs a full sweep. A dispatch runs one when its `full-sweep` input is true, which is the default. `dependency-review` does not run. `save-app-ledger` runs after `verify` and records the main-verified app hashes in the Actions cache.
 
-`publish` replaces the `gh-pages` root with the new site. For a merged PR, it also removes that PR's `pr-preview/pr-N/` subtree, so one deployment covers both. It then verifies the live URL, browser-tests it, and creates a `github-pages` deployment record marked `success` or `failure`. If runtime changes or missing thumbnails call for it, `persist-thumbnails` opens or updates the follow-up PR `ci/save-generated-thumbnails-YYYYMMDD` with the Harry1176 token.
+`publish` replaces the `gh-pages` root with the new site. For a merged PR, it also removes that PR's `pr-preview/pr-N/` subtree, so one deployment covers both. If Pages rejects the deployment, `publish` waits `PAGES_DEPLOY_RETRY_DELAY_SECONDS` seconds and deploys the same artifact once more. It then verifies the live URL, browser-tests it, and creates a `github-pages` deployment record marked `success` or `failure`. If runtime changes or missing thumbnails call for it, `persist-thumbnails` opens or updates the follow-up PR `ci/save-generated-thumbnails-YYYYMMDD` with the Harry1176 token.
 
 ### Close an unmerged PR
 
