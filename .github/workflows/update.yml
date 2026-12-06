@@ -43,9 +43,9 @@ env:
   PAGES_BRANCH: gh-pages
   # Matches the Pages backend's ten-minute queue window.
   PAGES_DEPLOY_TIMEOUT_MS: "600000"
-  # Pause before the single automatic retry of a failed Pages deploy.
+  # Seconds to wait before the one retry of a failed Pages deploy.
   PAGES_DEPLOY_RETRY_DELAY_SECONDS: "120"
-  # One Pages artifact name per run attempt, so a re-run deploys only its own upload.
+  # Pages artifact name for this run attempt. Each attempt uploads and deploys its own artifact.
   PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
   PAGES_PUBLISH_DIR: .artifacts/pages-publish
   PREVIEW_ROOT: pr-preview
@@ -817,8 +817,8 @@ jobs:
           path: ${{ env.PAGES_PUBLISH_DIR }}
           include-hidden-files: true
 
-      # A failed first attempt does not fail the job. The retry step below
-      # deploys the same artifact once more and fails the job if it fails too.
+      # If this step fails, the job continues. The retry step deploys the same
+      # artifact again and fails the job if Pages rejects that deploy too.
       - name: Deploy GitHub Pages artifact
         id: pages-deploy
         if: steps.setup.outputs.token-available == 'true'
@@ -1214,8 +1214,8 @@ jobs:
           path: ${{ env.PAGES_PUBLISH_DIR }}
           include-hidden-files: true
 
-      # A failed first attempt does not fail the job. The retry step below
-      # deploys the same artifact once more and fails the job if it fails too.
+      # If this step fails, the job continues. The retry step deploys the same
+      # artifact again and fails the job if Pages rejects that deploy too.
       - name: Deploy GitHub Pages artifact
         id: pages-deploy
         if: steps.setup.outputs.token-available == 'true'

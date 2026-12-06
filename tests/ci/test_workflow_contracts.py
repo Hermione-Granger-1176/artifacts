@@ -136,7 +136,7 @@ def _step_with(job: dict[str, object], name: str) -> dict[str, object]:
 
 
 def _assert_pages_deploy_retries_once(job: dict[str, object]) -> None:
-    """Assert a job deploys its own attempt's Pages artifact and retries one failure."""
+    """Check that the job deploys this attempt's Pages artifact and retries a failed deploy once."""
     deploy_inputs = {
         "artifact_name": "${{ env.PAGES_ARTIFACT_NAME }}",
         "timeout": "${{ env.PAGES_DEPLOY_TIMEOUT_MS }}",
@@ -173,7 +173,7 @@ def _assert_pages_deploy_retries_once(job: dict[str, object]) -> None:
 
 
 def test_update_pages_artifact_is_named_per_run_attempt() -> None:
-    """Each run attempt uploads and deploys its own Pages artifact."""
+    """The Pages artifact name contains the run attempt, and the retry waits 120 seconds."""
     env = _load_workflow("update.yml")["env"]
     assert isinstance(env, dict)
     assert env["PAGES_ARTIFACT_NAME"] == "github-pages-${{ github.run_attempt }}"
