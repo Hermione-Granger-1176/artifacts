@@ -10,8 +10,8 @@ RUN_ID = $(if $(run),$(run),$(strip $(shell $(GH) latest-run-id 2>/dev/null)))
 ci-runs: ## List recent CI workflow runs
 	gh run list -L "$(if $(limit),$(limit),10)"
 
-ci-pages-runs: ## List recent GitHub Pages deployment runs
-	gh run list -L "$(if $(limit),$(limit),20)" --workflow pages-build-deployment --branch "$(if $(branch),$(branch),$(PAGES_BRANCH))"
+ci-pages-runs: ## List recent build-and-deploy runs of update.yml (make ci-pages-runs [limit=N] [branch=name], defaults to main)
+	gh run list -L "$(if $(limit),$(limit),20)" --workflow update.yml --branch "$(if $(branch),$(branch),$(MAIN_BRANCH))"
 
 ci-run: ## Show one CI workflow run (make ci-run [run=ID], defaults to this branch's latest)
 	@run_id="$(RUN_ID)"; \

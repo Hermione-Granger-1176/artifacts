@@ -233,32 +233,31 @@ def _copilot_reviews(reviews: object) -> tuple[CopilotReview, ...]:
             raise GhError("Unexpected review author shape in PR view response.")
         if not isinstance(author, dict) or author.get("login") != _COPILOT_LOGIN:
             continue
-
-        review_id = review.get("id")
-        if not isinstance(review_id, str) or not review_id.strip():
-            raise GhError("A Copilot review is missing a non-empty string id.")
-        submitted_at = review.get("submittedAt")
-        if not isinstance(submitted_at, str) or not submitted_at:
-            raise GhError("A Copilot review is missing a string submittedAt.")
-        body = review.get("body")
-        if not isinstance(body, str):
-            raise GhError("A Copilot review is missing a string body.")
-        state = review.get("state")
-        if not isinstance(state, str):
-            raise GhError("A Copilot review is missing a string state.")
-        parsed.append(
-            CopilotReview(
-                review_id=review_id,
-                submitted_at=_parse_timestamp(
-                    submitted_at,
-                    f"Copilot review {review_id} submittedAt",
-                ),
-                body=body,
-                generated_comment_count=_generated_comment_count(body),
-                state=state,
-            )
-        )
+        parsed.append(_parse_copilot_review(review))
     return tuple(parsed)
+
+
+def _parse_copilot_review(review: dict[str, Any]) -> CopilotReview:
+    """Validate the fields of one Copilot review and return it."""
+    review_id = review.get("id")
+    if not isinstance(review_id, str) or not review_id.strip():
+        raise GhError("A Copilot review is missing a non-empty string id.")
+    submitted_at = review.get("submittedAt")
+    if not isinstance(submitted_at, str) or not submitted_at:
+        raise GhError("A Copilot review is missing a string submittedAt.")
+    body = review.get("body")
+    if not isinstance(body, str):
+        raise GhError("A Copilot review is missing a string body.")
+    state = review.get("state")
+    if not isinstance(state, str):
+        raise GhError("A Copilot review is missing a string state.")
+    return CopilotReview(
+        review_id=review_id,
+        submitted_at=_parse_timestamp(submitted_at, f"Copilot review {review_id} submittedAt"),
+        body=body,
+        generated_comment_count=_generated_comment_count(body),
+        state=state,
+    )
 
 
 def _review_payload(pr: int, *, run_fn: RunFunction | None = None) -> dict[str, object]:
@@ -470,6 +469,30 @@ def _waiting_for_review_threads(
     return review_count is not None and review_count > fresh_thread_count
 
 
+def _validate_watch_options(interval: float, max_polls: int, expected_checks: int) -> None:
+    """Reject watch options that could never settle or would spin without waiting."""
+    if interval < 0:
+        raise GhError("interval must not be negative.")
+    if max_polls < 1:
+        raise GhError("max_polls must be at least 1.")
+    if expected_checks < 1:
+        raise GhError("expected_checks must be at least 1.")
+
+
+def _track_rollup_stability(
+    previous_check_ids: frozenset[str] | None,
+    status: PollStatus,
+) -> tuple[bool, frozenset[str] | None]:
+    """Return whether the check set repeated, and the ids to compare on the next poll.
+
+    Stability counts only across consecutive settled polls. Ids from a poll with
+    running checks are not carried over.
+    """
+    if not status.checks_settled:
+        return False, None
+    return previous_check_ids == status.check_ids, status.check_ids
+
+
 def _report_when_threads_arrived(
     pr: int,
     *,
@@ -521,12 +544,7 @@ def watch_pr(
     baseline and request a new review. With ``checks_only`` no Copilot review is
     requested or awaited.
     """
-    if interval < 0:
-        raise GhError("interval must not be negative.")
-    if max_polls < 1:
-        raise GhError("max_polls must be at least 1.")
-    if expected_checks < 1:
-        raise GhError("expected_checks must be at least 1.")
+    _validate_watch_options(interval, max_polls, expected_checks)
 
     pr = gh_runner.resolve_pr_number(pr, run_fn=run_fn)
     baseline = WatchBaseline(frozenset(), frozenset())
@@ -550,14 +568,7 @@ def watch_pr(
         if status.checks_settled and not status.checks_successful:
             raise GhError(f"PR #{pr} checks settled unsuccessfully: {status.rollup_tally}.")
 
-        # Stability counts only across consecutive settled polls. Ids from a poll
-        # with running checks are not carried over.
-        if status.checks_settled:
-            rollup_stable = previous_check_ids == status.check_ids
-            previous_check_ids = status.check_ids
-        else:
-            rollup_stable = False
-            previous_check_ids = None
+        rollup_stable, previous_check_ids = _track_rollup_stability(previous_check_ids, status)
         review_ready = checks_only or status.fresh_review is not None
         if status.checks_settled and rollup_stable and review_ready:
             report = _report_when_threads_arrived(

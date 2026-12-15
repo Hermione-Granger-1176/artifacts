@@ -2,7 +2,7 @@
 
 .PHONY: typecheck typecheck-py typecheck-web
 
-# Python source tree that mypy strict-checks. Tests are intentionally excluded.
+# Python source tree that mypy strict-checks. Tests are not type-checked.
 PY_TYPE_PATHS := scripts/
 
 typecheck: typecheck-py typecheck-web ## Run all type checks

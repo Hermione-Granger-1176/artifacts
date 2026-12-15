@@ -235,9 +235,8 @@ export function renderScenario(elements, scenario, chosenWord = null, showWhites
 }
 
 /**
- * Render canned token chunks and their counts. The supplied examples are
- * deliberately static so the section explains the idea without claiming to
- * reproduce one particular model's tokenizer.
+ * Render canned token chunks and their counts. The examples are fixed and do
+ * not reproduce any particular model's tokenizer.
  *
  * @param {HTMLElement} container
  * @param {boolean} showWhitespace

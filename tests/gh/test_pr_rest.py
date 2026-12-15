@@ -231,6 +231,14 @@ def test_pr_view_supplies_only_requested_fields() -> None:
     assert not any("check-runs" in part for call in runner.calls for part in call)
 
 
+def test_pr_view_rejects_an_unsupported_field() -> None:
+    """Asking for a field the REST path cannot build raises GhError, not KeyError."""
+    runner = _runner((rest("GET", "repos/o/r/pulls/7"), json_response(PULL)))
+
+    with pytest.raises(GhError, match="cannot supply the labels field"):
+        pr_rest.pr_view(7, ["labels"], run_fn=runner)
+
+
 def test_pr_view_includes_the_rollup_when_requested() -> None:
     """The check rollup is resolved through the head commit."""
     runner = _runner(

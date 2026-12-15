@@ -44,7 +44,7 @@ def test_latest_run_non_list_payload_raises() -> None:
             (has("run", "list"), completed_process(0, json.dumps({}))),
         ]
     )
-    with pytest.raises(GhError):
+    with pytest.raises(GhError, match="expected a list"):
         ci_status.latest_run("feature", run_fn=runner)
 
 
@@ -88,8 +88,9 @@ def test_latest_run_missing_database_id_raises() -> None:
         ci_status.latest_run("feature", run_fn=runner)
 
 
-def test_latest_run_non_int_database_id_raises() -> None:
-    """A non-integer databaseId is surfaced as a GhError."""
+@pytest.mark.parametrize("database_id", ["abc", "12", 1.9, True])
+def test_latest_run_non_int_database_id_raises(database_id: object) -> None:
+    """A databaseId that is not a JSON integer is reported rather than coerced."""
     runner = FakeGh(
         [
             (has("rev-parse"), completed_process(0, "feature\n")),
@@ -100,7 +101,7 @@ def test_latest_run_non_int_database_id_raises() -> None:
                     json.dumps(
                         [
                             {
-                                "databaseId": "abc",
+                                "databaseId": database_id,
                                 "status": "completed",
                                 "conclusion": "failure",
                                 "workflowName": "CI",

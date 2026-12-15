@@ -18,6 +18,8 @@ make git           # list the Git commands
 make ci            # run the full non-browser local gate
 ```
 
+`make setup` needs `uv` on `PATH` and Node.js 24.15.0 or newer in the 24 line, or Node.js 26 or newer. The `engines` field in `package.json` sets the Node range.
+
 `make issue-list` accepts `state=`, `label=`, `assignee=`, `author=`, `limit=`, and `mine=1`. Set `SEARCH='...'` for a free-text search.
 
 `make issue-summary issue=N` prints the state, labels, assignees, milestone, and recent comments. `make issue-develop issue=N` creates a branch linked to the issue. In REST mode it creates the branch but cannot link it.
@@ -34,7 +36,6 @@ The `make pr-*` and `make issue-*` targets try GraphQL first. When the environme
 - `make pr-merge` refuses a PR that GitHub does not report as mergeable. Run `make pr-merge-admin` only to merge past branch protection on purpose.
 - The targets choose the repository from `GH_REPO`, then from the default that `gh repo set-default` stored, then from `origin`. If gh stored a default that these targets cannot read, they stop instead of using `origin`.
 - When the selected repository is not `origin`, such as upstream from a fork, the targets read and write the selected repository and push and fetch branches through `origin`. `make pr-create` opens the PR from the fork branch. `make pr-checkout` and `make issue-develop` refuse in this case, and also when `origin` is not a GitHub repository.
-- `make issue-list` with `SEARCH` needs the `search/issues` endpoint, which cloud sessions block. The other filters work.
 
 `make pr-watch` observes the Copilot review that starts when a pull request is created, and it waits for the checks to settle. It does not request a second review. After you push a correction that needs a fresh review, run `make pr-watch request=1`. To watch only CI, run `make pr-watch checks_only=1`. `make pr-copilot-review` requests a review on its own.
 
@@ -92,6 +93,8 @@ Use the `--with-deps` setup targets (`make setup-ci`, `make setup-playwright-ci`
 ## Inspect CI failures
 
 Run `make ci-runs` to find a run, then `make ci-failures run=ID` to read the output of its failed steps. To follow an active run, run `make ci-watch run=ID`.
+
+To find a deploy, run `make ci-pages-runs`. It lists runs of `update.yml`, the workflow that builds and deploys the site, on `main`. Add `branch=<name>` to see a pull request's preview deploys.
 
 CI calls the same Make targets as local development. [CI](ci.md#main-pipeline-updateyml) describes job dependencies, shard selection, and build and publish behavior.
 

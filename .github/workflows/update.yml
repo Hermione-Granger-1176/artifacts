@@ -685,9 +685,9 @@ jobs:
           escalation-app-private-key: ${{ secrets.ESCALATION_APP_PRIVATE_KEY }}
           python-version: ${{ env.PYTHON_VERSION }}
           node-version: ${{ env.NODE_VERSION }}
-          # Runs on the hosted runner, not the Playwright container, because it
-          # needs the runner's GitHub CLI and deployment tools as well as a browser.
-          # Chromium is installed on the host.
+          # This job runs on the hosted runner. It needs the runner's GitHub CLI
+          # and deployment tools as well as a browser, so Chromium is installed
+          # on the host.
           browser-engines: chromium
           # Dependencies and Chromium are installed here by ci-setup, which
           # restores the shared caches first.
