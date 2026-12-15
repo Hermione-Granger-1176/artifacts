@@ -4,6 +4,12 @@ Find the symptom, then follow the steps. Day-to-day commands live in [operations
 
 ## Local setup and browsers
 
+### `make setup` stops with `EBADENGINE`
+
+The active Node.js version is outside the range in `package.json`, so `npm ci` refuses to install.
+
+Switch to a Node.js version that [Operations](operations.md#day-to-day-local-workflow) lists, then rerun `make setup`. The Python dependencies install before `npm ci` runs, so Python-only targets such as `make test-py` work in the meantime.
+
 ### Build output is too quiet
 
 The default log level, `INFO`, omits the debug output that the build scripts write.
@@ -41,6 +47,12 @@ A hit logs `Cache hit for: <key>` followed by `Cache restored from key: <key>`. 
 Old cache entries stay after a key rolls and keep counting against the repository's cache budget.
 
 List them with `make ci-caches key=<prefix>`, then delete each one with `make ci-cache-delete cache=<id|key>`. Pass the id when you can. A key can match one entry per ref, and a bare key resolves against the current branch only. To reach another branch, add `ref=refs/heads/<branch>`. Delete entries only after the change that retires the key is on `main`, because a run on the old code recreates the entry.
+
+### Cache or settings targets fail with HTTP 403
+
+The network proxy in a Claude Code cloud session refuses the GitHub Actions cache and permissions endpoints. The target prints `HTTP 403: Access to this GitHub Actions path is not permitted through this proxy`.
+
+Run `make ci-caches` and `make ci-audit-repo-settings` from a local checkout instead.
 
 ### Repository settings differ from the documented settings
 

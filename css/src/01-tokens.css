@@ -31,9 +31,8 @@
   --color-accent-strong: rgb(122, 49, 36);
   --color-accent-strong-hover: rgb(111, 36, 24);
   /*
-   * Printed-document palette. Deliberately theme-independent, so it is not in
-   * the theme files: a preview of a page that will be exported to PDF or PNG
-   * keeps looking like paper in both themes.
+   * Printed-document palette. These colours do not change with the theme, so a
+   * preview of a page exported to PDF or PNG looks like paper in both themes.
    * The ink, muted, and faint steps each keep a contrast ratio above 4.5:1 on
    * white paper, the only background they sit on.
    */

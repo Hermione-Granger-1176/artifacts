@@ -242,9 +242,10 @@ export function planBatch({
 
         let seed = Math.floor(seedSource() * seedRange) + 1_000;
 
-        // A repeated seed would produce the same filename. The seed is probed
-        // forward through the seed range rather than redrawn, because the random
-        // source may be deterministic or constant in tests and scripted runs.
+        // A repeated seed would produce the same filename. A used seed moves
+        // forward through the seed range, wrapping at the end, until it finds an
+        // unused one, so a constant or deterministic random source still gets
+        // unique seeds.
         for (let offset = 0; usedSeeds.has(seed) && offset < usedSeeds.size; offset += 1) {
           seed = seed === 900_999 ? 1_000 : seed + 1;
         }

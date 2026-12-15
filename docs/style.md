@@ -191,7 +191,7 @@ Comments and docstrings describe what the current code does. They cover behavior
 - Raster icons (`favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`) are checked-in derivatives of the SVG design
 - The share preview image should stay stable at 1200x630 so deploy-time Open Graph and Twitter metadata remain valid
 - `manifest.webmanifest` defines PWA metadata. `prepare_site.py` patches `start_url` at deploy time
-- The header uses an inline SVG copy of the logo (not a reference to the file) to avoid an extra network request
+- The gallery header in `index.html` inlines a copy of the logo SVG, so it renders without a separate request for `icon.svg`
 
 ## Commit messages
 

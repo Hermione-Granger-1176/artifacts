@@ -41,7 +41,7 @@ export function readGalleryStateFromSearch({
   return {
     page: Math.max(1, Number.parseInt(params.get('page') || '', 10) || defaults.page),
     q: normalizeSearchQuery(params.get('q') || defaults.q),
-    // Legacy `sort=oldest` links fall back to the default, A to Z.
+    // Any `sort` value other than `za` falls back to the default, A to Z.
     sort: params.get('sort') === 'za' ? 'za' : defaults.sort,
     tools: normalizeSelection(splitListParam(params.get('tool')), allTools),
     tags: normalizeSelection(splitListParam(params.get('tag')), allTags),
