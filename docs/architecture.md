@@ -101,3 +101,4 @@ The gallery never reads artifact HTML. It depends entirely on the generated meta
 - [ADR 0006: Adopt a shared design-token and component system for mature apps](adr/0006-shared-design-tokens-and-component-system.md)
 - [ADR 0007: Keep themed colors in line-matched light and dark files](adr/0007-line-matched-theme-files.md)
 - [ADR 0008: Try GraphQL first and fall back to REST for local GitHub tooling](adr/0008-graphql-first-rest-fallback.md)
+- [ADR 0009: Let the live-site smoke check pass on retry](adr/0009-live-smoke-tolerates-flaky-retries.md)

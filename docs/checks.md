@@ -52,7 +52,7 @@ Gitleaks and GitHub dependency review run only in CI.
 
 - `make check-generated` reruns the stylesheet and index generators in restore-safe mode. It fails if `css/style.css`, the generated README markers, `js/data.js`, or `js/gallery-config.js` would drift from the tracked source inputs.
 - `make test-browser` runs the Playwright suites against a site that the tests build with `scripts/build/prepare_site.py`. The suites cover the root gallery and the mature app pages. CI splits the app suites into shards with `ARTIFACTS_BROWSER_APP_MANIFEST`, which `make test-browser-apps-shard` sets. Locally, `ARTIFACTS_BROWSER_APP_SLUGS` narrows `make test-browser-apps` to specific slugs.
-- Every `make test-browser*` target runs through `scripts/ci/run_browser_tests.py`. It retries a failed run once with `--last-failed`. A run that passes on retry exits 0 locally. It fails when `ARTIFACTS_FAIL_ON_FLAKY_BROWSER_TESTS=1`, which CI sets. Pass `ARGS="-k name"` to select tests.
+- Every `make test-browser*` target runs through `scripts/ci/run_browser_tests.py`. It retries a failed run once with `--last-failed`. A run that passes on retry exits 0 locally. It fails when `ARTIFACTS_FAIL_ON_FLAKY_BROWSER_TESTS=1`, which `update.yml` sets. `live-site-smoke.yml` leaves it unset, so a smoke run that passes on retry reports a flaky warning and stays green. Pass `ARGS="-k name"` to select tests.
 - `make test-browser-live` verifies an already-published site in a real browser when `ARTIFACTS_LIVE_SITE_URL` is set. CI sets `ARTIFACTS_BROWSER_ARTIFACT_DIR` to capture failure screenshots, traces, and logs.
 
 ## Scheduled monitoring

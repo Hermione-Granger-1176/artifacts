@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from scripts.ci import run_browser_tests
 from scripts.lint.make_targets import read_makefile_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -583,6 +584,22 @@ def test_browser_make_targets_retry_only_failed_tests_once() -> None:
     assert '"--last-failed", "--last-failed-no-failures", "none"' in helper
     assert "FLAKY BROWSER TESTS" in helper
     assert "A retry passed after an initial failure." in helper
+
+
+def test_flaky_retry_policy_is_strict_for_builds_and_lenient_for_live_smoke() -> None:
+    """Update fails on flaky browser retries; the live-site smoke check passes them."""
+    flag = run_browser_tests.FAIL_ON_FLAKY_BROWSER_TESTS_ENV_VAR
+    update = _load_workflow("update.yml")
+    live_smoke = _load_workflow("live-site-smoke.yml")
+
+    assert update["env"][flag] == "1"
+    assert flag not in live_smoke["env"]
+    assert all(flag not in job.get("env", {}) for job in live_smoke["jobs"].values())
+    assert all(
+        flag not in step.get("env", {})
+        for job in live_smoke["jobs"].values()
+        for step in job.get("steps", [])
+    )
 
 
 def test_update_publish_job_writes_classic_deployment_records() -> None:
