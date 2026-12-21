@@ -129,7 +129,7 @@ runs:
     - name: Create GitHub App token
       id: app-token
       if: steps.token-policy.outputs.allowed == 'true' && inputs.app-id != '' && inputs.app-private-key != ''
-      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
       with:
         client-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.app-private-key }}
@@ -137,7 +137,7 @@ runs:
     - name: Create escalation token
       id: escalation-token
       if: steps.token-policy.outputs.allowed == 'true' && inputs.escalation-app-id != '' && inputs.escalation-app-private-key != ''
-      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
       with:
         client-id: ${{ inputs.escalation-app-id }}
         private-key: ${{ inputs.escalation-app-private-key }}
@@ -145,7 +145,7 @@ runs:
     - name: Create audit token
       id: audit-token
       if: steps.token-policy.outputs.allowed == 'true' && inputs.audit-app-id != '' && inputs.audit-app-private-key != ''
-      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
       with:
         client-id: ${{ inputs.audit-app-id }}
         private-key: ${{ inputs.audit-app-private-key }}
