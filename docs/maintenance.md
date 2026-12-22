@@ -86,3 +86,4 @@ When a contract changes, update the matching record:
 - [ADR 0007](adr/0007-line-matched-theme-files.md) for themed colors or the light and dark theme files.
 - [ADR 0008](adr/0008-graphql-first-rest-fallback.md) for the `scripts/gh/` helpers or their REST fallback.
 - [ADR 0009](adr/0009-live-smoke-tolerates-flaky-retries.md) for the flaky-retry policy of the live-site smoke check.
+- [ADR 0010](adr/0010-dependency-audit-exceptions.md) for changes to dependency audit exception criteria, review deadlines, or removal rules.
