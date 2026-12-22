@@ -102,3 +102,4 @@ The gallery never reads artifact HTML. It depends entirely on the generated meta
 - [ADR 0007: Keep themed colors in line-matched light and dark files](adr/0007-line-matched-theme-files.md)
 - [ADR 0008: Try GraphQL first and fall back to REST for local GitHub tooling](adr/0008-graphql-first-rest-fallback.md)
 - [ADR 0009: Let the live-site smoke check pass on retry](adr/0009-live-smoke-tolerates-flaky-retries.md)
+- [ADR 0010: Review dependency audit exceptions and limit their lifetime](adr/0010-dependency-audit-exceptions.md)

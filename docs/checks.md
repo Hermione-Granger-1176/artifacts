@@ -44,6 +44,8 @@ The dependency audit targets use the shared policy:
 - `make audit-node` checks npm advisories through `scripts/ci/run_npm_audit.py`. It matches `npm_vulnerability_exceptions` by package name and by advisory ID or alias. It rejects expired or unused exceptions.
 - `make audit-vendored` runs `scripts/ci/audit_vendored_assets.py`, which asks [OSV](https://osv.dev) about every package and version in `config/vendored_assets.json`. `npm audit` and `pip-audit` read lock files and never see the bundles under `apps/*/js/vendor/`, so this is the only audit that covers them. It matches `vendored_vulnerability_exceptions` by package name and by advisory ID or alias, and it rejects expired or unused exceptions. It follows OSV page tokens and retries a transient network error three times. It fails when OSV stays unreachable or returns data it cannot read, because a skipped query would look like a clean result. It prints how many package versions it checked.
 
+See [ADR 0010](adr/0010-dependency-audit-exceptions.md) for the proposed review process and removal criteria.
+
 For all three audits, a finding that has a fix invalidates a matching exception only when that exception sets `ignore_only_without_fix` to `true`. The flag defaults to `false`.
 
 Gitleaks and GitHub dependency review run only in CI.
