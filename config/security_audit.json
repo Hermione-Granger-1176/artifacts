@@ -3,7 +3,7 @@
     {
       "id": "CVE-2026-137940",
       "package": "pillow",
-      "reason": "Pillow 13.0.0 has no patched release. Gallery tooling uses Image and ImageChops for thumbnails, social images and visual checks. It does not use the affected ImageMath division or modulo operations. Remove this exception when upgrading to a fixed release.",
+      "reason": "Reviewed 2026-12-22. Pillow 13.0.0 remains vulnerable to a process crash in ImageMath division or modulo. Thumbnail generation, social image optimization and visual regression checks use Image and ImageChops without those operations. No patched release is available. Reassess if image inputs, operations or Pillow versions change. Upgrade and remove this entry when fixed. https://github.com/advisories/GHSA-rr9w-vmjp-9cg9",
       "review_by": "2027-01-08",
       "ignore_only_without_fix": true
     }
