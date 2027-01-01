@@ -1,9 +1,12 @@
 # ─── Dependencies @deps ───────────────────────────────────────────────────────
 
-.PHONY: lock lock-update lock-node lock-node-update refresh-ci-pins fix-deps audit-fix-node refresh-action-shas
+.PHONY: lock lock-check lock-update lock-node lock-node-update refresh-ci-pins fix-deps audit-fix-node
 
 lock: ## Refresh uv.lock after Python dependency changes
 	$(UV) lock
+
+lock-check: ## Check uv.lock matches pyproject.toml without changing it
+	$(UV) lock --check
 
 lock-update: ## Upgrade selected Python packages in uv.lock (packages="package ...")
 	$(call need,packages,make lock-update packages="package ...")
@@ -30,6 +33,3 @@ fix-deps: ## Refresh locks, reinstall, and npm audit fix
 
 audit-fix-node: ## Apply available npm audit fixes to package-lock.json
 	$(NPM) audit fix --package-lock-only
-
-refresh-action-shas: ## Repin tag-based GitHub Actions refs to commit SHAs (needs GH_TOKEN)
-	$(PY_PATH_PREFIX) $(PYTHON) -m scripts.ci.refresh_action_shas

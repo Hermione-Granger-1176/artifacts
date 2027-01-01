@@ -34,5 +34,5 @@ Change the inputs or the generator, not the output. Do not edit generated files 
 - Python dependencies live in `pyproject.toml` and are frozen in `uv.lock`. After changing them, run `make lock`.
 - Node dependencies live in `package.json` and `package-lock.json`. After changing them, run `make lock-node`, then rerun the setup or check targets you need.
 - Keep `axe-core` pinned in `package-lock.json`. The accessibility suite injects it into browser sessions.
-- Dependabot uv PRs and the monthly Playwright refresh update the locks automatically. See [auxiliary workflows](../docs/ci.md#auxiliary-workflows).
+- Dependabot uv PRs and the monthly Playwright refresh update the locks automatically. See [dependency pull requests](../docs/ci.md#dependency-pull-requests).
 - Workspace-only maintenance changes need no changelog entry. App release notes stay app-specific.
