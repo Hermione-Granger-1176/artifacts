@@ -5,12 +5,11 @@
  *
  * The check copies package.json, package-lock.json, and .npmrc into a temporary
  * directory, runs `npm install --package-lock-only`, then lists the npm audit
- * findings through scripts/ci/run_npm_audit.py. It does this once with every
- * override in place and again with overrides removed. An override is stale when
- * removing it adds no advisory and no affected copy. A copy is an install path
- * with its version and source, so the override stays when a copy moves, changes
- * version, or stops coming from a patched fork. Reviewed exceptions play no part,
- * because both runs list every finding.
+ * findings through scripts/ci/run_npm_audit.py, without reviewed exceptions. It
+ * does this once with every override in place, then once for each override. An
+ * override is stale when removing it adds no advisory and no affected copy. A copy
+ * is an install path with its version and source, so the override stays when a copy
+ * moves, changes version, or stops coming from a patched fork.
  *
  * Flags:
  *   --fix   Remove stale overrides from package.json and update the lockfile.
@@ -70,7 +69,6 @@ function makeTrial({ pkg, rootDir, python, execSyncImpl }) {
       const trialPkg = structuredClone(pkg);
       removeOverrides(trialPkg, names);
       writeFileSync(join(tmp, "package.json"), serializePackage(trialPkg));
-      // Starting from the lockfile tests the versions the repository installs.
       const lockPath = join(tmp, "package-lock.json");
       copyFileSync(join(rootDir, "package-lock.json"), lockPath);
       copyFileSync(join(rootDir, ".npmrc"), join(tmp, ".npmrc"));
@@ -107,8 +105,9 @@ function makeTrial({ pkg, rootDir, python, execSyncImpl }) {
 }
 
 /**
- * Sort the overrides into those that can go and those that must stay. Logs the
- * advisories npm reports anyway, then one line per override.
+ * Sort the overrides into those that can go and those that must stay. Each trial
+ * removes one override together with those already found stale. Logs the advisories
+ * npm reports with every override in place, then one line per override.
  * @param {string[]} names - Override names to judge.
  * @param {ReturnType<typeof makeTrial>} trial - Install and audit trial.
  * @param {Console} consoleObj - Logger.
@@ -125,14 +124,12 @@ function classifyOverrides(names, trial, consoleObj) {
   const removable = [];
   const needed = [];
   for (const name of names) {
-    // Each trial also leaves out the overrides already found stale, because two
-    // can each be stale only while the other is in place.
     const result = trial([...removable, name]);
     if (result?.affected.every((entry) => baseline.affected.includes(entry))) {
       consoleObj.log(`  ${name}: no longer needed`);
       removable.push(name);
     } else {
-      const reason = result ? "audit failure" : "peer dependency conflict";
+      const reason = result ? "new audit findings" : "peer dependency conflict";
       consoleObj.log(`  ${name}: still needed (${reason})`);
       needed.push(name);
     }
@@ -149,6 +146,8 @@ function classifyOverrides(names, trial, consoleObj) {
  *   execSyncImpl?: typeof execSync,
  *   consoleObj?: Console
  * }} [deps={}] - Injectable argv, repository root, interpreter, exec, and console.
+ *   A relative interpreter path starts at the repository root. A bare name is looked
+ *   up on PATH.
  * @returns {number} Process exit code (0 success, 1 stale without --fix or not evaluated).
  */
 export function runOverrideCheck({
@@ -175,8 +174,6 @@ export function runOverrideCheck({
   }
   consoleObj.log("\nTesting whether they are still needed...\n");
 
-  // Trials run in a temporary directory, so a relative interpreter path such as
-  // .venv/bin/python is resolved first. A bare name is looked up on PATH.
   const auditPython = python.includes("/") ? resolve(rootDir, python) : python;
   let result;
   try {

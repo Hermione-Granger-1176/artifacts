@@ -58,7 +58,6 @@ function runCheck(t, { overrides, tree, fix = false }) {
   return { status, calls, output: lines.join('\n'), kept, rootDir };
 }
 
-/** Return the affected copies that depend only on whether the braces override is there. */
 const braces = (withOverride, without) => (overrides) => (overrides.braces ? withOverride : without);
 
 test('passes when there are no overrides', (t) => {
@@ -97,22 +96,21 @@ test('each trial starts from the lockfile and npm config, and uses the repositor
 });
 
 const COPY = { [NESTED]: '3.0.2 registry' };
-for (const [label, without] of [
-  ['adds the advisory', { [BRACES]: COPY, baseline: {} }],
+for (const [label, without, baseline = { [BRACES]: COPY }] of [
+  ['adds the advisory', { [BRACES]: COPY }, {}],
   ['adds a copy', { [BRACES]: { ...COPY, 'node_modules/braces': '3.0.2 registry' } }],
   ['moves a copy', { [BRACES]: { 'node_modules/braces': '3.0.2 registry' } }],
   ['downgrades a copy', { [BRACES]: { [NESTED]: '3.0.1 registry' } }],
   ['replaces a patched fork', { [BRACES]: { [NESTED]: '3.0.2 elsewhere' } }]
 ]) {
   test(`keeps an override when removing it ${label}`, (t) => {
-    const { baseline = { [BRACES]: COPY }, ...trial } = without;
     const { status, output, kept } = runCheck(t, {
       overrides: { braces: '3.0.3' },
-      tree: braces(baseline, trial),
+      tree: braces(baseline, without),
       fix: true
     });
     assert.equal(status, 0);
-    assert.match(output, /braces: still needed \(audit failure\)/);
+    assert.match(output, /braces: still needed \(new audit findings\)/);
     assert.deepEqual(kept, { braces: '3.0.3' });
   });
 }

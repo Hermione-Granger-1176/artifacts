@@ -28,21 +28,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # One refresh pull request a month is enough. A second automatic run could reset its
-      # branch, reopen it after a maintainer closed it, or open another one. A manual run
-      # does not check.
       - name: Look for a refresh pull request
         if: github.event_name != 'workflow_dispatch'
         id: pending
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          MONTH="$(date -u +%Y%m)"
-          export MONTH
           found="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=all&per_page=100" \
             --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY)
               | select(.head.ref | startswith("ci/refresh-playwright-"))
-              | select(.state == "open" or (.head.ref | startswith("ci/refresh-playwright-" + env.MONTH)))
+              | select(.state == "open" or (.head.ref | contains(now | strftime("-%Y%m"))))
               | "#\(.number)"')"
           found="${found//$'\n'/ }"
           echo "found=$found" >> "$GITHUB_OUTPUT"
