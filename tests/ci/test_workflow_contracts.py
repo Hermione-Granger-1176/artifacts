@@ -702,7 +702,7 @@ def test_update_thumbnail_persistence_and_cleanup_stay_bounded() -> None:
 
 
 def test_dependabot_opens_every_scheduled_pull_request_at_the_same_time() -> None:
-    """Small npm updates open on Mondays, the rest monthly, all at 09:00 India time after 7 days."""
+    """Scheduled updates open at 09:00 India time and wait until a release is 7 days old."""
     config = yaml.safe_load((REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
     at_nine = {"time": "09:00", "timezone": "Asia/Kolkata"}
     monthly = {"interval": "monthly", **at_nine}
@@ -717,11 +717,7 @@ def test_dependabot_opens_every_scheduled_pull_request_at_the_same_time() -> Non
 
 
 def test_python_dependencies_have_the_lower_case_names_dependabot_looks_for() -> None:
-    """Dependabot finds no "PyYAML" in pyproject.toml, so it cannot update it.
-
-    "Pillow" stays until a fixed version is out. The dependency review counts a renamed package
-    as a new one, and it rejects new packages with a known advisory.
-    """
+    """Package names are lower case, except for the Pillow version that ADR 0011 allows."""
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     requirements = project["project"]["dependencies"] + project["dependency-groups"]["dev"]
 
@@ -729,7 +725,7 @@ def test_python_dependencies_have_the_lower_case_names_dependabot_looks_for() ->
 
 
 def test_the_quick_gates_check_the_python_lock_file() -> None:
-    """Every pull request fails when uv.lock does not match pyproject.toml."""
+    """The quick gates run ``make lock-check``."""
     quick_gates = read_makefile_text(REPO_ROOT / "Makefile").split("\nci-quick-gates:")[1]
 
     assert "lock-check" in quick_gates.split("\n\n")[0]
@@ -1124,7 +1120,7 @@ def test_refresh_playwright_workflow_opens_one_pull_request_for_the_lock_and_ima
 
 
 def test_refresh_playwright_workflow_starts_from_dependabot_on_the_first_of_the_month() -> None:
-    """Dependabot's CI run starts the refresh, and the cron run comes after its 03:30 UTC."""
+    """Dependabot's CI run starts the refresh, and a cron run follows at 12:00 UTC."""
     workflow = _load_workflow("refresh-playwright.yml")
     refresh = _job(workflow, "refresh")
 
@@ -1142,8 +1138,7 @@ def test_refresh_playwright_workflow_starts_from_dependabot_on_the_first_of_the_
         "(github.event.workflow_run.actor.login == 'dependabot[bot]' && "
         "contains(github.event.workflow_run.created_at, '-01T'))"
     )
-    # A skipped run must not replace a waiting one, so only the job has the group.
-    assert "concurrency" not in workflow
+    assert "concurrency" not in workflow, "a skipped run would replace a waiting one"
     assert refresh["concurrency"] == {"group": "${{ github.workflow }}"}
 
     first, *others = _steps(refresh)
