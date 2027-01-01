@@ -1,11 +1,16 @@
 version: 2
 
+# Every scheduled update opens at 09:00 India time. Schedule and grouping: docs/ci.md.
 updates:
   - package-ecosystem: uv
     target-branch: main
     directory: "/"
     schedule:
       interval: monthly
+      time: "09:00"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - dependencies
@@ -23,8 +28,11 @@ updates:
       - "/"
       - "/.github/actions/*"
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+      time: "09:00"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     groups:
       all-actions:
@@ -37,6 +45,10 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "09:00"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - dependencies
@@ -54,6 +66,10 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+      time: "09:00"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - dependencies

@@ -23,7 +23,7 @@ The pipeline (PRs #120 and #121) is structured as: plan, then parallel verificat
 
    Download caches (`~/.cache/uv` and `~/.npm`) restore only when the matching environment cache misses. Otherwise no installation step reads them. After Python installation, `uv cache prune --ci` removes entries that are inefficient to persist.
 
-   `astral-sh/setup-uv` installs a version compatible with `tool.uv.required-version` in `pyproject.toml`. Its built-in cache is disabled because the conditional download cache owns that work. Lock-refresh jobs use the same setup without dependency caches, so resolution reads package indexes.
+   `astral-sh/setup-uv` installs a version compatible with `tool.uv.required-version` in `pyproject.toml`. Its built-in cache is disabled because the conditional download cache owns that work. The Playwright refresh uses the same setup without dependency caches, so resolution reads package indexes.
 
    Pure browser jobs (`root-browser`, `app-shard`, and `live-site-smoke`) use the pinned official Playwright Python image. They set `browser-engines: ""`, skip host browser setup, and install GNU make because the image lacks it.
 

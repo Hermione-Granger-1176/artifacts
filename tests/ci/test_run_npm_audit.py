@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from datetime import date
 from types import SimpleNamespace
@@ -658,3 +659,32 @@ def test_main_forwards_the_audit_level(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert run_npm_audit.main(["--audit-level", "critical"]) == 0
     assert recorded["audit_level"] == "critical"
+
+
+def test_main_lists_findings_without_judging_them(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """List every advisory with its affected install paths, whatever the exceptions say."""
+    payload: dict[str, object] = {
+        "vulnerabilities": {
+            "left-pad": {
+                "via": [{"source": 1, "severity": "high"}],
+                "nodes": ["node_modules/left-pad", "node_modules/a/node_modules/left-pad"],
+            },
+            "right-pad": {"via": [{"source": 2, "severity": "low"}]},
+        }
+    }
+    monkeypatch.setattr(
+        run_npm_audit,
+        "load_security_audit_exceptions",
+        lambda **_kwargs: (_exception(vulnerability_id="1"),),
+    )
+    monkeypatch.setattr(
+        run_npm_audit, "_run_npm_audit", lambda _npm: run_npm_audit._parse_npm_audit(payload)
+    )
+
+    assert run_npm_audit.main(["--findings-json"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "left-pad high 1": ["node_modules/left-pad", "node_modules/a/node_modules/left-pad"],
+        "right-pad low 2": [],
+    }
