@@ -67,7 +67,7 @@ The verification jobs and `assemble-site` run in full, so the code is built and 
 
 Dependabot's scheduled updates wait until a release is 7 days old. Security updates ignore both the schedule and the wait. The [Playwright pin refresh](#auxiliary-workflows) opens one more PR on the first day of the month and takes the latest release without a wait. Dependabot also checks for updates right after a change to `dependabot.yml` reaches `main`.
 
-Write Python package names in lower case in `pyproject.toml`. Dependabot looks for the lower-case name and reports an error when it finds `PyYAML` instead of `pyyaml`.
+Write Python package names in lower case in `pyproject.toml`. Dependabot looks for the lower-case name and reports an error when it finds `PyYAML` instead of `pyyaml`. Until someone updates Pillow by hand and renames it, Dependabot cannot update it ([ADR 0011](adr/0011-dependency-pull-request-schedule.md)).
 
 [ADR 0011](adr/0011-dependency-pull-request-schedule.md) records why the PRs are split this way.
 

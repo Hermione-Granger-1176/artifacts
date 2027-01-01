@@ -717,11 +717,15 @@ def test_dependabot_opens_every_scheduled_pull_request_at_the_same_time() -> Non
 
 
 def test_python_dependencies_have_the_lower_case_names_dependabot_looks_for() -> None:
-    """Dependabot finds no "PyYAML" or "Pillow" in pyproject.toml, so it cannot update them."""
+    """Dependabot finds no "PyYAML" in pyproject.toml, so it cannot update it.
+
+    "Pillow" stays until a fixed version is out. The dependency review counts a renamed package as a new
+    one, and it rejects new packages with a known advisory.
+    """
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     requirements = project["project"]["dependencies"] + project["dependency-groups"]["dev"]
 
-    assert requirements == [requirement.lower() for requirement in requirements]
+    assert [name for name in requirements if name != name.lower()] in ([], ["Pillow==13.0.0"])
 
 
 def test_the_quick_gates_check_the_python_lock_file() -> None:

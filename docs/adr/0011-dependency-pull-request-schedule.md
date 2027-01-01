@@ -18,7 +18,7 @@ Dependabot and two maintenance workflows opened dependency pull requests at scat
 2. Minor and patch npm updates stay weekly and apart from majors, so a major that breaks cannot hold back the safe updates. Python, GitHub Actions, and npm majors each get a monthly pull request.
 3. Scheduled updates wait 7 days after a release. Most malicious releases are found and removed sooner. Security updates do not wait.
 4. The Playwright refresh starts from Dependabot's pull requests on the first day of the month, because GitHub starts cron runs hours late.
-5. `pyproject.toml` has lower-case package names, and a test keeps them that way.
+5. `pyproject.toml` has lower-case package names, and a test keeps them that way. Pillow 13.0.0 is the exception. `dependency-review` counts a renamed package as a new one and rejects it, because Pillow 13.0.0 has the advisory that [ADR 0010](0010-dependency-audit-exceptions.md) covers. Rename it to `pillow` in the pull request that updates it to a fixed version.
 6. The override check lists the npm advisories with and without each override, starting from `package-lock.json`. An override stays when removing it adds an advisory or an affected copy, which is an install path with its version and source. Reviewed exceptions play no part.
 7. `make lock-check` in the quick gates replaces the two workflows that refreshed `uv.lock` on Dependabot branches. They have changed no lock file since July 1, 2026 (#62), because Dependabot now updates `uv.lock`. `refresh-locks.yml` and `refresh-action-shas.yml` are removed.
 
