@@ -16,13 +16,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-  "mypy==2.4.1",
+  "mypy==2.5.0",
   "pip-audit==2.10.1",
   "pytest-cov==7.1.0",
   "pytest==9.2.0",
-  "pyyaml==6.0.3",
-  "ruff==0.17.6",
-  "types-pyyaml==6.0.12.20260906",
+  "pyyaml==6.0.5",
+  "ruff==0.17.8",
+  "types-pyyaml==6.0.12.20261223",
   "vulture==2.16",
   "yamllint==1.38.0",
 ]
