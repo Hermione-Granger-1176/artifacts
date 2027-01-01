@@ -14,7 +14,7 @@ ci-platform-checks: ## Run ci-quick-gates, then ci-heavy-checks
 
 ci-quick-gates: ## Run fast formatting, lint, type, and artifact checks
 	$(VENV_PYTHON) scripts/ci/run_parallel_checks.py --timeout 1200 \
-		format-check lint typecheck validate
+		lock-check format-check lint typecheck validate
 
 ci-heavy-checks: ## Run slow test, coverage, dead-code, and security checks
 	$(VENV_PYTHON) scripts/ci/run_parallel_checks.py --timeout 1200 \

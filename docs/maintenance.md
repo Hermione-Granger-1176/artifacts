@@ -8,14 +8,14 @@ Automation opens most upkeep work as pull requests and alert issues. [Auxiliary 
 
 Weekly:
 
-- [ ] Review the maintenance PR from `refresh-locks.yml`.
+- [ ] Review the Dependabot PR for minor and patch npm updates.
 - [ ] Review each open alert issue listed in [Preserve alert issue identities](#preserve-alert-issue-identities).
 - [ ] If the settings audit reports drift, run `make ci-audit-repo-settings` and fix the drift in GitHub.
 
 Monthly:
 
-- [ ] Review the maintenance PRs from `refresh-action-shas.yml` and `refresh-playwright.yml`.
-- [ ] Review open Dependabot PRs.
+- [ ] Review the maintenance PR from `refresh-playwright.yml`.
+- [ ] Review the Dependabot PRs for Python, GitHub Actions, and major npm updates.
 
 If the watchdog reports a stale schedule, check that the workflow is enabled in Actions and re-enable it. [Quality checks](checks.md#scheduled-monitoring) describes what the watchdog detects.
 
@@ -26,7 +26,7 @@ If the watchdog reports a stale schedule, check that the workflow is enabled in 
 - Keep the site URL, site path, and repository URL under `[tool.artifacts]` in `pyproject.toml`.
 - Change the inputs or the generator for a generated file. Do not edit `_site/` or the `gh-pages` branch by hand.
 - Keep the main verification and publish flow in `.github/workflows/update.yml`. Route writes through `.github/actions/` and `scripts/ci/`.
-- Keep the trust limits on previews, thumbnail persistence, and Dependabot lock updates. See [CI and deployment](ci.md).
+- Keep the trust limits on previews and thumbnail persistence. See [CI and deployment](ci.md).
 - Deploy the verified `_site/` artifact. Do not rebuild during publish.
 
 ## Review workflow changes
@@ -46,12 +46,8 @@ If the watchdog reports a stale schedule, check that the workflow is enabled in 
 
 - Keep dependency declarations and lockfiles in sync. Use `make lock` for Python and `make lock-node` for Node.
 - Run `make refresh-ci-pins` to update the Playwright package and its matching official image digest together.
-- For Dependabot uv updates, `refresh-python-locks.yml` and `commit-python-locks.yml` must keep these checks:
-
-  1. Validate the identity of the triggering workflow run.
-  2. Require downloaded metadata to match the trusted PR, SHA, and branch.
-  3. Reject unsafe artifacts and stale branch heads before writeback.
-  4. Write through a verified PR-branch commit, or fall back to a maintenance PR.
+- `make lock-check` fails in the quick gates when `uv.lock` does not match `pyproject.toml`.
+- To update a transitive package that has an advisory, run `make lock-update packages="name"` or `make lock-node-update packages="name"`. [Dependency pull requests](ci.md#dependency-pull-requests) lists what Dependabot updates.
 
 ## Check stricter rules
 

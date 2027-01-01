@@ -41,4 +41,4 @@ lint-vendored-assets: ## Check vendored libraries against the integrity manifest
 	$(VENV_PYTHON) scripts/lint/check_vendored_assets.py
 
 check-overrides: ## Check npm overrides are still needed
-	$(NPM) run check:overrides
+	AUDIT_PYTHON="$(VENV_PYTHON)" $(NPM) run check:overrides

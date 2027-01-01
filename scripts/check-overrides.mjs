@@ -3,39 +3,32 @@
 /**
  * Checks whether configured npm overrides are still necessary.
  *
- * The check copies package.json into a temporary directory with selected
- * overrides removed, then runs npm install and npm audit there. If everything
- * passes without an override, the override is stale and can be removed.
+ * The check copies package.json, package-lock.json, and .npmrc into a temporary
+ * directory, runs `npm install --package-lock-only`, then lists the npm audit
+ * findings through scripts/ci/run_npm_audit.py. It does this once with every
+ * override in place and again with overrides removed. An override is stale when
+ * removing it adds no advisory and no affected copy. A copy is an install path
+ * with its version and source, so the override stays when a copy moves, changes
+ * version, or stops coming from a patched fork. Reviewed exceptions play no part,
+ * because both runs list every finding.
  *
  * Flags:
  *   --fix   Remove stale overrides from package.json and update the lockfile.
  *
  * Exit codes:
  *   0: overrides are still needed, none exist, or --fix succeeded
- *   1: overrides are stale and --fix was not requested
+ *   1: overrides are stale and --fix was not requested, or evaluation failed
  */
 
 import { execSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_ROOT_DIR = resolve(scriptDir, "..");
-const DEFAULT_PKG_PATH = join(DEFAULT_ROOT_DIR, "package.json");
+const DEFAULT_ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const INSTALL_COMMAND = "npm install --package-lock-only --ignore-scripts";
-
-/**
- * Probe phases in run order, each with the npm command that exercises it. The
- * audit runs at every severity, like `make audit-node`. An override that clears
- * only a low or moderate advisory still counts as needed.
- */
-const PROBE_PHASES = [
-  ["install", INSTALL_COMMAND],
-  ["audit", "npm audit --audit-level=info"],
-];
 
 /**
  * Delete the named overrides from a package object in place, dropping the
@@ -62,35 +55,51 @@ function serializePackage(pkg) {
 }
 
 /**
- * Build the default npm-probing tester that installs and audits a package.json
- * with selected overrides removed.
- * @param {{
- *   pkg: object,
- *   execSyncImpl: typeof execSync,
- *   writeFileSyncImpl: typeof writeFileSync
- * }} deps - Base package and injectable exec/write helpers.
- * @returns {(overridesToRemove: string[]) => { ok: boolean, phase?: string, err?: unknown }}
- *   Tester that reports whether the install and audit pass without the overrides.
+ * Build the trial that installs and audits the repository's packages with
+ * selected overrides removed.
+ * @param {{ pkg: object, rootDir: string, python: string, execSyncImpl: typeof execSync }} deps
+ *   Base package, repository root, audit interpreter, and injectable exec.
+ * @returns {(names: string[]) => { advisories: string[], affected: string[] } | null}
+ *   Trial that lists the advisories and the affected copies. It returns null when
+ *   npm reports a dependency conflict, and throws when it cannot judge the trial.
  */
-export function makeTestWithout({ pkg, execSyncImpl, writeFileSyncImpl }) {
-  return (overridesToRemove) => {
+function makeTrial({ pkg, rootDir, python, execSyncImpl }) {
+  return (names) => {
     const tmp = mkdtempSync(join(tmpdir(), "override-check-"));
-    const run = (cmd) => execSyncImpl(cmd, { cwd: tmp, stdio: "pipe", timeout: 120_000 });
-
     try {
-      const testPkg = structuredClone(pkg);
-      removeOverrides(testPkg, overridesToRemove);
-      writeFileSyncImpl(join(tmp, "package.json"), serializePackage(testPkg));
+      const trialPkg = structuredClone(pkg);
+      removeOverrides(trialPkg, names);
+      writeFileSync(join(tmp, "package.json"), serializePackage(trialPkg));
+      // Starting from the lockfile tests the versions the repository installs.
+      const lockPath = join(tmp, "package-lock.json");
+      copyFileSync(join(rootDir, "package-lock.json"), lockPath);
+      copyFileSync(join(rootDir, ".npmrc"), join(tmp, ".npmrc"));
 
-      for (const [phase, command] of PROBE_PHASES) {
-        try {
-          run(command);
-        } catch (err) {
-          return { ok: false, phase, err };
+      try {
+        execSyncImpl(INSTALL_COMMAND, { cwd: tmp, stdio: "pipe", timeout: 120_000 });
+      } catch (err) {
+        if (names.length > 0 && /npm (?:error|ERR!) code ERESOLVE/u.test(String(err.stderr))) {
+          return null;
         }
+        throw err;
       }
 
-      return { ok: true };
+      const output = execSyncImpl(`"${python}" -m scripts.ci.run_npm_audit --findings-json`, {
+        cwd: tmp,
+        stdio: "pipe",
+        timeout: 180_000,
+        env: { ...process.env, PYTHONPATH: rootDir },
+      });
+      const findings = Object.entries(JSON.parse(output.toString()));
+      const { packages } = JSON.parse(readFileSync(lockPath, "utf-8"));
+      const copy = (path) => `${path}@${packages[path].version} ${packages[path].resolved}`;
+      return {
+        advisories: findings.map(([advisory]) => advisory),
+        affected: findings.flatMap(([advisory, paths]) => [
+          advisory,
+          ...paths.map((path) => `${advisory} ${copy(path)}`),
+        ]),
+      };
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -98,59 +107,59 @@ export function makeTestWithout({ pkg, execSyncImpl, writeFileSyncImpl }) {
 }
 
 /**
- * Test each override on its own and sort the names by whether the install and
- * audit still pass without that override. Logs one line per override.
- * @param {string[]} names - Override names to probe.
- * @param {(overridesToRemove: string[]) => { ok: boolean, phase?: string }} testWithout - Probe.
+ * Sort the overrides into those that can go and those that must stay. Logs the
+ * advisories npm reports anyway, then one line per override.
+ * @param {string[]} names - Override names to judge.
+ * @param {ReturnType<typeof makeTrial>} trial - Install and audit trial.
  * @param {Console} consoleObj - Logger.
  * @returns {{ removable: string[], needed: string[] }} Names that can go and names that must stay.
  */
-function classifyOverrides(names, testWithout, consoleObj) {
+function classifyOverrides(names, trial, consoleObj) {
+  const baseline = trial([]);
+  if (baseline.advisories.length > 0) {
+    consoleObj.log("npm audit reports these advisories with every override in place. They keep an");
+    consoleObj.log("override only when removing it adds affected copies:");
+    consoleObj.log(`${baseline.advisories.map((advisory) => `  ${advisory}`).join("\n")}\n`);
+  }
+
   const removable = [];
   const needed = [];
-
   for (const name of names) {
-    const result = testWithout([name]);
-    if (result.ok) {
+    // Each trial also leaves out the overrides already found stale, because two
+    // can each be stale only while the other is in place.
+    const result = trial([...removable, name]);
+    if (result?.affected.every((entry) => baseline.affected.includes(entry))) {
       consoleObj.log(`  ${name}: no longer needed`);
       removable.push(name);
     } else {
-      const reason = result.phase === "install" ? "peer dependency conflict" : "audit failure";
+      const reason = result ? "audit failure" : "peer dependency conflict";
       consoleObj.log(`  ${name}: still needed (${reason})`);
       needed.push(name);
     }
   }
-
   return { removable, needed };
 }
 
 /**
  * Run the override staleness check and return a process exit code.
- * The npm probing is delegated to `testWithoutImpl` when it is provided.
  * @param {{
  *   argv?: string[],
- *   pkgPath?: string,
  *   rootDir?: string,
- *   readFileSyncImpl?: typeof readFileSync,
- *   writeFileSyncImpl?: typeof writeFileSync,
+ *   python?: string,
  *   execSyncImpl?: typeof execSync,
- *   consoleObj?: Console,
- *   testWithoutImpl?: (overridesToRemove: string[]) => { ok: boolean, phase?: string }
- * }} [deps={}] - Injectable argv, fs, exec, console, and npm-probe overrides.
- * @returns {number} Process exit code (0 success, 1 stale without --fix).
+ *   consoleObj?: Console
+ * }} [deps={}] - Injectable argv, repository root, interpreter, exec, and console.
+ * @returns {number} Process exit code (0 success, 1 stale without --fix or not evaluated).
  */
 export function runOverrideCheck({
   argv = process.argv,
-  pkgPath = DEFAULT_PKG_PATH,
   rootDir = DEFAULT_ROOT_DIR,
-  readFileSyncImpl = readFileSync,
-  writeFileSyncImpl = writeFileSync,
+  python = process.env.AUDIT_PYTHON ?? "python3",
   execSyncImpl = execSync,
   consoleObj = console,
-  testWithoutImpl,
 } = {}) {
-  const fix = argv.includes("--fix");
-  const pkg = JSON.parse(readFileSyncImpl(pkgPath, "utf-8"));
+  const pkgPath = join(rootDir, "package.json");
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
   const overrides = pkg.overrides ?? {};
   const names = Object.keys(overrides);
 
@@ -159,8 +168,6 @@ export function runOverrideCheck({
     return 0;
   }
 
-  const testWithout = testWithoutImpl ?? makeTestWithout({ pkg, execSyncImpl, writeFileSyncImpl });
-
   consoleObj.log(`Found ${names.length} override(s):\n`);
   for (const [name, value] of Object.entries(overrides)) {
     const display = typeof value === "string" ? value : JSON.stringify(value);
@@ -168,47 +175,39 @@ export function runOverrideCheck({
   }
   consoleObj.log("\nTesting whether they are still needed...\n");
 
-  const applyFix = (namesToRemove, summary) => {
-    removeOverrides(pkg, namesToRemove);
-    writeFileSyncImpl(pkgPath, serializePackage(pkg));
-    consoleObj.log(`\n${summary}`);
-    consoleObj.log("Updating lockfile...");
-    execSyncImpl(INSTALL_COMMAND, { cwd: rootDir, stdio: "inherit" });
-    consoleObj.log("Done.");
-    return 0;
-  };
-
-  const allResult = testWithout(names);
-
-  if (allResult.ok) {
-    consoleObj.log("npm install succeeds without any overrides");
-    consoleObj.log("npm audit passes without any overrides");
-    consoleObj.log("\nAll overrides are stale and can be removed.");
-
-    if (fix) {
-      return applyFix(names, "Removed all overrides from package.json.");
-    }
-
-    consoleObj.log("Run with --fix to remove them automatically.");
+  // Trials run in a temporary directory, so a relative interpreter path such as
+  // .venv/bin/python is resolved first. A bare name is looked up on PATH.
+  const auditPython = python.includes("/") ? resolve(rootDir, python) : python;
+  let result;
+  try {
+    result = classifyOverrides(
+      names,
+      makeTrial({ pkg, rootDir, python: auditPython, execSyncImpl }),
+      consoleObj,
+    );
+  } catch (err) {
+    consoleObj.error("Unable to evaluate overrides because npm install or the npm audit failed.");
+    consoleObj.error(err.message.trim());
     return 1;
   }
 
-  consoleObj.log("Cannot remove all overrides at once. Testing individually...\n");
-
-  const { removable, needed } = classifyOverrides(names, testWithout, consoleObj);
-
+  const { removable, needed } = result;
   consoleObj.log("");
-
   if (removable.length === 0) {
     consoleObj.log("All overrides are still needed.");
     return 0;
   }
 
   consoleObj.log(`${removable.length} override(s) can be removed: ${removable.join(", ")}`);
-  consoleObj.log(`${needed.length} override(s) still needed: ${needed.join(", ")}`);
+  consoleObj.log(`${needed.length} override(s) still needed: ${needed.join(", ") || "none"}`);
 
-  if (fix) {
-    return applyFix(removable, `Removed ${removable.length} override(s) from package.json.`);
+  if (argv.includes("--fix")) {
+    removeOverrides(pkg, removable);
+    writeFileSync(pkgPath, serializePackage(pkg));
+    consoleObj.log("Updating lockfile...");
+    execSyncImpl(INSTALL_COMMAND, { cwd: rootDir, stdio: "inherit" });
+    consoleObj.log("Done.");
+    return 0;
   }
 
   consoleObj.log("\nRun with --fix to remove them automatically.");

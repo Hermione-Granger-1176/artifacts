@@ -183,7 +183,7 @@ Use this when a private key is lost with no backup, or when a GitHub App was del
 What breaks, per app:
 
 - **Hermione1176 (primary).** Same-PR thumbnail writeback stops. Primary and escalation credentials are all-or-nothing in trusted contexts, so `ci-setup` hard-fails every trusted `publish` and `persist-thumbnails` run while either app is missing. Preview and main deploys stop too until both apps are healthy.
-- **Harry1176 (escalation).** All deploys stop: the main site, PR previews, and preview cleanup. The follow-up thumbnail PR from `main` stops too, along with the scheduled `refresh-locks`, `refresh-action-shas`, and `refresh-playwright` maintenance PRs. As with Hermione1176, `ci-setup` hard-fails trusted runs while either the primary or the escalation credential is absent.
+- **Harry1176 (escalation).** All deploys stop: the main site, PR previews, and preview cleanup. The follow-up thumbnail PR from `main` stops too, along with the monthly `refresh-playwright` maintenance PR. As with Hermione1176, `ci-setup` hard-fails trusted runs while either the primary or the escalation credential is absent.
 - **Percy1176 (audit).** Only the weekly repository-settings audit stops. Deploys and previews are unaffected. A missing install surfaces as an HTTP 403 from `scripts/lib/gh_api.py` during the audit.
 
 To re-mint an app, follow these steps.

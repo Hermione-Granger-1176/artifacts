@@ -1,23 +1,58 @@
 name: Refresh Playwright CI pins
 
+# GitHub starts cron runs hours late, so Dependabot's monthly pull requests start this workflow.
+# The cron run covers a month in which Dependabot opens none.
 on:
+  workflow_run:
+    workflows: [Update Artifacts & Deploy]
+    types: [requested]
+    branches: ["dependabot/**"]
   schedule:
-    - cron: "17 3 1 * *"
+    - cron: "0 12 1 * *"
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   refresh:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      contains(github.event.workflow_run.created_at, '-01T'))
+    concurrency:
+      group: ${{ github.workflow }}
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # One refresh pull request a month is enough. A second automatic run could reset its
+      # branch, reopen it after a maintainer closed it, or open another one. A manual run
+      # does not check.
+      - name: Look for a refresh pull request
+        if: github.event_name != 'workflow_dispatch'
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MONTH="$(date -u +%Y%m)"
+          export MONTH
+          found="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=all&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY)
+              | select(.head.ref | startswith("ci/refresh-playwright-"))
+              | select(.state == "open" or (.head.ref | startswith("ci/refresh-playwright-" + env.MONTH)))
+              | "#\(.number)"')"
+          found="${found//$'\n'/ }"
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+          if [ -n "$found" ]; then
+            echo "Skipped because of $found. Run this workflow by hand to refresh anyway." \
+              >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Create escalation token
+        if: steps.pending.outputs.found == ''
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         id: escalation-token
         with:
@@ -25,29 +60,35 @@ jobs:
           private-key: ${{ secrets.ESCALATION_APP_PRIVATE_KEY }}
 
       - name: Checkout repository
+        if: steps.pending.outputs.found == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Capture default branch HEAD SHA
+        if: steps.pending.outputs.found == ''
         id: head
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
+        if: steps.pending.outputs.found == ''
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Set up uv
+        if: steps.pending.outputs.found == ''
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
 
       - name: Refresh Playwright package and image pins
+        if: steps.pending.outputs.found == ''
         run: make refresh-ci-pins
 
       - name: Detect workflow changes
+        if: steps.pending.outputs.found == ''
         id: changes
         run: |
           git add pyproject.toml uv.lock .github/workflows/update.yml .github/workflows/live-site-smoke.yml

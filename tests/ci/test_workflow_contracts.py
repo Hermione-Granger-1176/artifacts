@@ -202,7 +202,7 @@ def test_github_app_token_actions_use_client_id_without_renaming_repository_vari
         yaml.safe_load(path.read_text(encoding="utf-8")) for path in _workflow_and_action_files()
     ]
     steps = [step for document in documents for step in _github_app_token_steps(document)]
-    assert len(steps) == 7
+    assert len(steps) == 5
     for step in steps:
         inputs = step.get("with")
         assert isinstance(inputs, dict)
@@ -701,106 +701,44 @@ def test_update_thumbnail_persistence_and_cleanup_stay_bounded() -> None:
     assert _step(cleanup, "Remove PR preview link comment")["with"]["delete"] is True
 
 
-def test_refresh_python_locks_workflow_uses_dependabot_and_make_lock_contract() -> None:
-    """Refresh python locks workflow uses dependabot and make lock contract."""
-    workflow = _load_workflow("refresh-python-locks.yml")
-    on_block = _workflow_on(workflow)
-    refresh = _job(workflow, "refresh-locks")
+def test_dependabot_opens_every_scheduled_pull_request_at_the_same_time() -> None:
+    """Small npm updates open on Mondays, the rest monthly, all at 09:00 India time after 7 days."""
+    config = yaml.safe_load((REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    at_nine = {"time": "09:00", "timezone": "Asia/Kolkata"}
+    monthly = {"interval": "monthly", **at_nine}
 
-    assert on_block["pull_request"]["branches"] == ["main"]
-    assert on_block["pull_request"]["paths"] == ["pyproject.toml", "uv.lock"]
-    assert on_block["pull_request"]["types"] == ["opened", "reopened", "synchronize"]
-    assert "dependabot[bot]" in refresh["if"]
-    assert "github.actor == 'dependabot[bot]'" in refresh["if"]
-    assert "dependabot/uv/" in refresh["if"]
-    setup_uv = _step(refresh, "Set up uv")
-    assert _step_uses(refresh, "Set up uv").startswith("astral-sh/setup-uv@")
-    assert setup_uv["with"]["enable-cache"] is False
-    assert _step_run(refresh, "Refresh Python lock files").strip() == "make lock"
-    upload_step = _step(refresh, "Upload refreshed Python lock files")
-    assert _step_uses(refresh, "Upload refreshed Python lock files").startswith(
-        "actions/upload-artifact@"
-    )
-    assert upload_step["with"]["path"].splitlines()[0] == "uv.lock"
+    assert [(update["package-ecosystem"], update["schedule"]) for update in config["updates"]] == [
+        ("uv", monthly),
+        ("github-actions", monthly),
+        ("npm", {"interval": "weekly", "day": "monday", **at_nine}),
+        ("npm", monthly),
+    ]
+    assert all(update["cooldown"] == {"default-days": 7} for update in config["updates"])
 
 
-def test_commit_python_locks_workflow_keeps_validation_and_verified_commit_steps() -> None:
-    """Commit python locks workflow keeps validation and verified commit steps."""
-    workflow = _load_workflow("commit-python-locks.yml")
-    on_block = _workflow_on(workflow)
-    commit = _job(workflow, "commit-locks")
+def test_python_dependencies_have_the_lower_case_names_dependabot_looks_for() -> None:
+    """Dependabot finds no "PyYAML" in pyproject.toml, so it cannot update it.
 
-    assert on_block["workflow_run"]["workflows"] == ["Refresh Python Locks"]
-    assert on_block["workflow_run"]["types"] == ["completed"]
-    assert "Refresh Python Locks" in commit["if"]
-    assert "workflow_run.event == 'pull_request'" in commit["if"]
-    assert commit["env"]["LOCK_FILE_PATHSPEC"] == "uv.lock"
-    assert "LOCK_REFRESH_PR_NUMBER" not in commit["env"]
-    assert "LOCK_FILE_ARGS" not in commit["env"]
+    "Pillow" stays until a fixed version is out. The dependency review counts a renamed package
+    as a new one, and it rejects new packages with a known advisory.
+    """
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    requirements = project["project"]["dependencies"] + project["dependency-groups"]["dev"]
 
-    triggering_run = _step_run(commit, "Validate triggering Dependabot workflow run")
-    assert "lock-refresh-workflow-run" in triggering_run
-    assert '--event-path "$GITHUB_EVENT_PATH"' in triggering_run
-    assert '--repository "$GITHUB_REPOSITORY"' in triggering_run
-
-    artifact_detection = _step(commit, "Detect lock refresh artifact")
-    assert (
-        artifact_detection["env"]["LOCK_REFRESH_ARTIFACT_NAME"]
-        == "${{ steps.triggering-run.outputs.artifact-name }}"
-    )
-    assert (
-        artifact_detection["env"]["LOCK_REFRESH_RUN_ID"]
-        == "${{ steps.triggering-run.outputs.run-id }}"
-    )
-    assert "${{ github.event.workflow_run.id }}" not in artifact_detection["run"]
-
-    download_step = _step_with(commit, "Download refreshed Python lock files")
-    assert download_step["name"] == "${{ steps.triggering-run.outputs.artifact-name }}"
-    assert download_step["run-id"] == "${{ steps.triggering-run.outputs.run-id }}"
-
-    artifact_validation = _step_run(commit, "Validate downloaded artifact contents")
-    assert "validate-lock-artifact" in artifact_validation
-    assert '--expected-pr-number "$LOCK_REFRESH_PR_NUMBER"' in artifact_validation
-    assert '--expected-head-sha "$LOCK_REFRESH_HEAD_SHA"' in artifact_validation
-    assert '--expected-head-ref "$LOCK_REFRESH_HEAD_REF"' in artifact_validation
-    validation_step = _step(commit, "Validate downloaded artifact contents")
-    assert (
-        validation_step["env"]["LOCK_REFRESH_PR_NUMBER"]
-        == "${{ steps.triggering-run.outputs.pr-number }}"
-    )
-    assert (
-        validation_step["env"]["LOCK_REFRESH_HEAD_REF"]
-        == "${{ steps.triggering-run.outputs.head-ref }}"
-    )
-    assert (
-        validation_step["env"]["LOCK_REFRESH_HEAD_SHA"]
-        == "${{ steps.triggering-run.outputs.head-sha }}"
-    )
-    assert "Read refresh metadata" not in [step.get("name") for step in _steps(commit)]
-    branch_state = _step_run(commit, "Validate Dependabot branch state")
-    assert "${{ steps.metadata.outputs" not in branch_state
-    assert 'gh pr view "$LOCK_REFRESH_PR_NUMBER"' in branch_state
-    assert '"$LOCK_REFRESH_HEAD_SHA"' in branch_state
-    assert '"$LOCK_REFRESH_HEAD_REF"' in branch_state
-    assert _step_run(commit, "Copy refreshed Python lock files into workspace").strip() == (
-        'cp "$LOCK_REFRESH_ROOT/uv.lock" uv.lock'
-    )
-    verified_commit = _step(commit, "Commit refreshed Python lock files (verified)")
-    assert _step_uses(commit, "Commit refreshed Python lock files (verified)") == (
-        "./.github/actions/verified-commit"
-    )
-    assert verified_commit["with"]["base-branch"] == "${{ steps.triggering-run.outputs.head-ref }}"
-    assert (
-        verified_commit["with"]["expected-head-sha"]
-        == "${{ steps.triggering-run.outputs.head-sha }}"
-    )
+    assert [name for name in requirements if name != name.lower()] in ([], ["Pillow==13.0.0"])
 
 
-def test_audit_and_refresh_action_workflows_keep_expected_entrypoints() -> None:
-    """Audit and refresh action workflows keep expected entrypoints."""
+def test_the_quick_gates_check_the_python_lock_file() -> None:
+    """Every pull request fails when uv.lock does not match pyproject.toml."""
+    quick_gates = read_makefile_text(REPO_ROOT / "Makefile").split("\nci-quick-gates:")[1]
+
+    assert "lock-check" in quick_gates.split("\n\n")[0]
+
+
+def test_audit_and_live_smoke_workflows_keep_expected_entrypoints() -> None:
+    """Audit and live smoke workflows keep expected entrypoints."""
     audit = _load_workflow("audit-repo-settings.yml")
     live_smoke = _load_workflow("live-site-smoke.yml")
-    refresh = _load_workflow("refresh-action-shas.yml")
 
     assert set(_workflow_on(audit)) == {"workflow_dispatch", "schedule"}
     assert _workflow_on(audit)["schedule"] == [{"cron": "23 8 * * 1"}]
@@ -889,16 +827,6 @@ def test_audit_and_refresh_action_workflows_keep_expected_entrypoints() -> None:
     smoke_fallback_run = _step_run(alert_job, "Alert when live-site smoke setup fails")
     assert "make ci-alert-issue" in smoke_fallback_run
     assert "state=setup-failure" in smoke_fallback_run
-
-    assert set(_workflow_on(refresh)) == {"schedule", "workflow_dispatch"}
-    assert _workflow_on(refresh)["schedule"] == [{"cron": "0 3 1 * *"}]
-    refresh_job = _job(refresh, "refresh")
-    commit_uses = _step_uses(refresh_job, "Commit changes (verified)")
-    assert commit_uses == "./.github/actions/verified-commit"
-    assert _step_uses(refresh_job, "Set up Python").startswith("actions/setup-python@")
-    assert _step_run(refresh_job, "Update action SHAs").strip() == "make refresh-action-shas"
-    update_token = _step(refresh_job, "Update action SHAs")["env"]["GH_TOKEN"]
-    assert update_token == "${{ steps.escalation-token.outputs.token }}"
 
 
 def test_deploy_failure_alert_workflow_opens_and_closes_issue() -> None:
@@ -1170,44 +1098,15 @@ def test_dependency_install_callers_choose_browser_environment_explicitly() -> N
                     )
 
 
-def test_scheduled_maintenance_workflows_always_create_pull_requests() -> None:
-    """Scheduled maintenance workflows always create pull requests."""
-    workflows = {
-        "refresh-action-shas.yml": "ci/refresh-action-shas",
-        "refresh-locks.yml": "ci/refresh-locks",
-        "refresh-playwright.yml": "ci/refresh-playwright",
-    }
+def test_refresh_playwright_workflow_opens_one_pull_request_for_the_lock_and_image() -> None:
+    """The Playwright refresh owns one version-and-image maintenance PR."""
+    refresh = _job(_load_workflow("refresh-playwright.yml"), "refresh")
 
-    for workflow_name, fallback_branch_prefix in workflows.items():
-        workflow = _load_workflow(workflow_name)
-        refresh = _job(workflow, "refresh")
+    token_inputs = _step_with(refresh, "Create escalation token")
+    assert CREATE_APP_TOKEN_SHA_PIN.fullmatch(_step_uses(refresh, "Create escalation token"))
+    assert token_inputs["client-id"] == "${{ vars.ESCALATION_APP_ID }}"
+    assert token_inputs["private-key"] == "${{ secrets.ESCALATION_APP_PRIVATE_KEY }}"
 
-        assert workflow["concurrency"] == {
-            "group": "${{ github.workflow }}",
-            "cancel-in-progress": False,
-        }
-
-        token_inputs = _step_with(refresh, "Create escalation token")
-        token_uses = _step_uses(refresh, "Create escalation token")
-        assert CREATE_APP_TOKEN_SHA_PIN.fullmatch(token_uses), (
-            f"Expected actions/create-github-app-token pinned to a 40-char SHA, got {token_uses!r}"
-        )
-        assert token_inputs["client-id"] == "${{ vars.ESCALATION_APP_ID }}"
-        assert token_inputs["private-key"] == "${{ secrets.ESCALATION_APP_PRIVATE_KEY }}"
-
-        commit_inputs = _step_with(refresh, "Commit changes (verified)")
-        assert commit_inputs["github-token"] == "${{ steps.escalation-token.outputs.token }}"
-        assert commit_inputs["base-branch"] == "${{ github.event.repository.default_branch }}"
-        assert commit_inputs["commit-mode"] == "force-pr"
-        assert commit_inputs["fallback-branch-prefix"] == fallback_branch_prefix
-
-
-def test_refresh_playwright_workflow_couples_the_lock_and_image_update() -> None:
-    """The scheduled Playwright refresh owns one version-and-image maintenance PR."""
-    workflow = _load_workflow("refresh-playwright.yml")
-    assert set(_workflow_on(workflow)) == {"schedule", "workflow_dispatch"}
-    assert _workflow_on(workflow)["schedule"] == [{"cron": "17 3 1 * *"}]
-    refresh = _job(workflow, "refresh")
     assert _step_uses(refresh, "Set up uv").startswith("astral-sh/setup-uv@")
     assert _step_run(refresh, "Refresh Playwright package and image pins").strip() == (
         "make refresh-ci-pins"
@@ -1215,16 +1114,52 @@ def test_refresh_playwright_workflow_couples_the_lock_and_image_update() -> None
     detect = _step(refresh, "Detect workflow changes")
     assert "pyproject.toml" in detect["run"]
     assert "uv.lock" in detect["run"]
-    commit = _step(refresh, "Commit changes (verified)")
-    assert commit["with"]["fallback-branch-prefix"] == "ci/refresh-playwright"
-    assert "locked Python Playwright package" in commit["with"]["pr-body"]
+
+    commit_inputs = _step_with(refresh, "Commit changes (verified)")
+    assert commit_inputs["github-token"] == "${{ steps.escalation-token.outputs.token }}"
+    assert commit_inputs["base-branch"] == "${{ github.event.repository.default_branch }}"
+    assert commit_inputs["commit-mode"] == "force-pr"
+    assert commit_inputs["fallback-branch-prefix"] == "ci/refresh-playwright"
+    assert "locked Python Playwright package" in commit_inputs["pr-body"]
+
+
+def test_refresh_playwright_workflow_starts_from_dependabot_on_the_first_of_the_month() -> None:
+    """Dependabot's CI run starts the refresh, and the cron run comes after its 03:30 UTC."""
+    workflow = _load_workflow("refresh-playwright.yml")
+    refresh = _job(workflow, "refresh")
+
+    assert _workflow_on(workflow) == {
+        "workflow_run": {
+            "workflows": [_load_workflow("update.yml")["name"]],
+            "types": ["requested"],
+            "branches": ["dependabot/**"],
+        },
+        "schedule": [{"cron": "0 12 1 * *"}],
+        "workflow_dispatch": None,
+    }
+    assert " ".join(refresh["if"].split()) == (
+        "github.event_name != 'workflow_run' || "
+        "(github.event.workflow_run.actor.login == 'dependabot[bot]' && "
+        "contains(github.event.workflow_run.created_at, '-01T'))"
+    )
+    # A skipped run must not replace a waiting one, so only the job has the group.
+    assert "concurrency" not in workflow
+    assert refresh["concurrency"] == {"group": "${{ github.workflow }}"}
+
+    first, *others = _steps(refresh)
+    assert first["id"] == "pending"
+    assert first["if"] == "github.event_name != 'workflow_dispatch'"
+    conditions = [step["if"] for step in others]
+    assert conditions == [
+        *["steps.pending.outputs.found == ''"] * 7,
+        "steps.changes.outputs.changed == 'true'",
+    ]
 
 
 def test_setup_steps_cache_locked_environments_and_downloads() -> None:
     """Setup steps cache locked environments and their download fallbacks."""
     update = _load_workflow("update.yml")
-    refresh_python = _load_workflow("refresh-python-locks.yml")
-    refresh_all = _load_workflow("refresh-locks.yml")
+    refresh_playwright = _load_workflow("refresh-playwright.yml")
     ci_setup = yaml.safe_load(
         (REPO_ROOT / ".github" / "actions" / "ci-setup" / "action.yml").read_text(encoding="utf-8")
     )
@@ -1316,18 +1251,12 @@ def test_setup_steps_cache_locked_environments_and_downloads() -> None:
         for step in _job(update, "publish")["steps"]
     ), "publish installs uv through ci-setup under the shared version policy"
 
-    for workflow, job_name in (
-        (refresh_python, "refresh-locks"),
-        (refresh_all, "refresh"),
-    ):
-        refresh_job = _job(workflow, job_name)
-        refresh_python_step = _step(refresh_job, "Set up Python")
-        assert "cache" not in refresh_python_step.get("with", {})
-        assert "cache-dependency-path" not in refresh_python_step.get("with", {})
-        refresh_uv_step = _step(refresh_job, "Set up uv")
-        assert refresh_uv_step["with"]["enable-cache"] is False
-    refresh_node_step = _step(_job(refresh_all, "refresh"), "Set up Node.js")
-    assert "cache" not in refresh_node_step.get("with", {})
+    refresh_job = _job(refresh_playwright, "refresh")
+    refresh_python_step = _step(refresh_job, "Set up Python")
+    assert "cache" not in refresh_python_step.get("with", {})
+    assert "cache-dependency-path" not in refresh_python_step.get("with", {})
+    refresh_uv_step = _step(refresh_job, "Set up uv")
+    assert refresh_uv_step["with"]["enable-cache"] is False
 
     ci_setup_steps = ci_setup["runs"]["steps"]
     setup_python = next(s for s in ci_setup_steps if s.get("name") == "Set up Python")
