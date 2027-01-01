@@ -187,7 +187,7 @@ export function runOverrideCheck({
     );
   } catch (err) {
     consoleObj.error("Unable to evaluate overrides because npm install or the npm audit failed.");
-    consoleObj.error(String(err.stderr ?? err.message).trim());
+    consoleObj.error(err.message.trim());
     return 1;
   }
 

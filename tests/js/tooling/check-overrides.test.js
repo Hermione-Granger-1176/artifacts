@@ -160,18 +160,20 @@ test('a dependency conflict without the override keeps it', (t) => {
   assert.match(output, /still needed \(peer dependency conflict\)/);
 });
 
-for (const [label, error, fails] of [
-  ['the current tree conflicts', { stderr: 'npm error code ERESOLVE' }, () => true],
-  ['npm cannot reach the registry', { stderr: 'npm error code ENOTFOUND' }, () => true],
-  ['only a trial fails', { stderr: 'npm error code ENOTFOUND' }, ({ braces }) => !braces],
-  ['the command times out', {}, () => true]
+for (const [label, reason, fails] of [
+  ['the current tree conflicts', 'npm error code ERESOLVE', () => true],
+  ['npm cannot reach the registry', 'npm error code ENOTFOUND', () => true],
+  ['only a trial fails', 'npm error code ENOTFOUND', ({ braces }) => !braces],
+  ['the command times out', 'spawnSync /bin/sh ETIMEDOUT', () => true]
 ]) {
   test(`reports that it could not judge the overrides when ${label}`, (t) => {
     const { status, output, kept } = runCheck(t, {
       overrides: { braces: '3.0.3' },
       tree: (overrides) => {
         if (fails(overrides)) {
-          throw Object.assign(new Error('spawnSync ETIMEDOUT'), error);
+          // Node puts stderr in the message, except when the command times out.
+          const stderr = reason.startsWith('npm') ? reason : 'npm warn';
+          throw Object.assign(new Error(reason), { stderr });
         }
         return {};
       },
@@ -179,7 +181,7 @@ for (const [label, error, fails] of [
     });
     assert.equal(status, 1);
     assert.match(output, /Unable to evaluate overrides/);
-    assert.match(output, /E(RESOLVE|NOTFOUND|TIMEDOUT)/);
+    assert.ok(output.includes(reason));
     assert.deepEqual(kept, { braces: '3.0.3' });
   });
 }
